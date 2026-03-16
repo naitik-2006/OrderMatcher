@@ -2,12 +2,123 @@
 #include "order.hpp"
 #include "orderBook.hpp"
 
-void OrderBook::_addAskOrder(const Order& order){
-    assert(order.side == OrderSide::SELL);
-    asks[order.price].push_back(order);
+void OrderBook::_addBidOrder(Order order){
+    while(order.quantity > 0 && !m_asks.empty()){
+        auto &[best_ask_price, orders_queue] = *m_asks.begin();
+        
+        if(order.price < best_ask_price){
+            break;
+        }
+        
+        // Get the referenct to the oldest order (Price-Time Priority)
+        auto &best_ask_order = orders_queue.front();
+        uint32_t traded_qty = std::min(order.quantity, best_ask_order.quantity);
+        
+        // Excecute the trade
+        order.quantity -= traded_qty;
+        best_ask_order.quantity -= traded_qty;
+        
+        // Clean up the book if the order is fully filled
+        if(best_ask_order.quantity == 0){
+            orders_queue.pop_front();
+            if(orders_queue.empty()){
+                m_asks.erase(best_ask_price);
+            }
+        }
+    }
+    if(order.quantity > 0){
+        // 1. Push the order into the list
+        m_bids[order.price].push_back(std::move(order));
+
+        // 2. Capture the iterator of the element we just pushed
+        auto new_order_iterator = std::prev(m_bids[order.price].end());
+
+        // 3. Insert into the map
+        m_orderMap[order.id] = new_order_iterator;
+    }
 }
 
-void OrderBook::_addBidOrder(const Order& order){
-    assert(order.side == OrderSide::BUY);
-    bids[order.price].push_back(order);
+void OrderBook::_addAskOrder(Order order){
+    while(order.quantity > 0 && !m_bids.empty()){
+        auto &[best_bid_price, orders_queue] = *m_bids.begin();
+        
+        if(order.price > best_bid_price){
+            break;
+        }
+        
+        // Get the referenct to the oldest order (Price-Time Priority)
+        auto &best_bid_order = orders_queue.front();
+        uint32_t traded_qty = std::min(order.quantity, best_bid_order.quantity);
+        
+        // Excecute the trade
+        order.quantity -= traded_qty;
+        best_bid_order.quantity -= traded_qty;
+        
+        // Clean up the book if the order is fully filled
+        if(best_bid_order.quantity == 0){
+            orders_queue.pop_front();
+            if(orders_queue.empty()){
+                m_bids.erase(best_bid_price);
+            }
+        }
+    }
+    if(order.quantity > 0){
+        // 1. Push the order into the list
+        m_asks[order.price].push_back(std::move(order));
+        
+        // 2. Capture the iterator of the element we just pushed
+        auto new_order_iterator = std::prev(m_asks[order.price].end());
+        
+        // 3. Insert into the map
+        m_orderMap[order.id] = new_order_iterator;
+    }
+}
+
+std::optional<OrderBook::OrderId> OrderBook::deleteOrder(OrderId orderId){
+    auto it = m_orderMap.find(orderId);
+    if(it == m_orderMap.end()){
+        return std::nullopt;
+    }
+
+    auto list_it = it->second;
+    Price price = list_it->price;
+    
+    if(list_it->side == OrderSide::BUY){
+        m_bids[price].erase(list_it);
+        
+        if(m_bids[price].empty()){
+            m_bids.erase(price);
+        }
+    }
+    else{
+        m_asks[price].erase(list_it);
+        
+        if(m_asks[price].empty()){
+            m_asks.erase(price);
+        }
+    }
+    m_orderMap.erase(orderId);
+    return orderId;
+}
+
+std::optional<OrderBook::OrderId> OrderBook::modifyOrder(OrderId orderId, Price newPrice, Volume newVolume){
+    auto it = m_orderMap.find(orderId);
+    if(it == m_orderMap.end()){
+        return std::nullopt; 
+    }
+
+    auto list_it = it->second;
+    Price oldPrice = list_it->price;
+    if(oldPrice != newPrice || newVolume > list_it->quantity){
+        Order modifiedOrder = *list_it;
+        modifiedOrder.price = newPrice;
+        modifiedOrder.quantity = newVolume;
+        
+        deleteOrder(orderId);
+        addOrder(modifiedOrder);
+    }
+    else{
+        list_it->quantity = newVolume;
+    }
+    return orderId;
 }

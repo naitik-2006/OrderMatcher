@@ -1,6 +1,3 @@
-# Prerequisites
-*.d
-
 # Compiled Object files
 *.slo
 *.lo
@@ -42,3 +39,6 @@
 
 # VS Code
 .vscode/
+
+# Build directories
+build/
