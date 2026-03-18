@@ -61,7 +61,7 @@ void handleAddOrder(OrderBook& book) {
     uint64_t id        = readUint64("Order ID: ");
     uint64_t timestamp = readUint64("Timestamp: ");
     uint32_t price     = readUint32("Price: ");
-    uint32_t quantity  = readUint32("Quantity: ");
+    uint32_t quantity  = readUint32("quantity: ");
     OrderSide side     = readSide();
 
     Order order = {id, timestamp, price, quantity, side, OrderType::LIMIT};
@@ -90,9 +90,9 @@ void handleModifyOrder(OrderBook& book) {
 
     uint64_t id       = readUint64("Order ID to modify: ");
     uint32_t newPrice = readUint32("New Price: ");
-    uint32_t newQty   = readUint32("New Quantity: ");
+    uint32_t newquantity   = readUint32("New quantity: ");
 
-    auto result = book.modifyOrder(id, newPrice, newQty);
+    auto result = book.modifyOrder(id, newPrice, newquantity);
 
     if (result.has_value()) {
         std::cout << "\n>> Order " << result.value() << " modified successfully.\n";
@@ -121,7 +121,7 @@ void runDemo(OrderBook& book) {
         book.addOrder(o);
         std::cout << "  Added Order " << o.id
                   << (o.side == OrderSide::BUY ? " BUY" : " SELL")
-                  << "  qty=" << o.quantity << " @ " << o.price << "\n";
+                  << "  quantity=" << o.quantity << " @ " << o.price << "\n";
     }
 
     std::cout << "\nOrder Book after Phase 1:\n";
@@ -131,7 +131,7 @@ void runDemo(OrderBook& book) {
     printSeparator();
     std::cout << "[Phase 2] Incoming aggressive buy order that crosses the spread...\n";
     Order aggressiveBuy = {7, 1000000007, 102, 5, OrderSide::BUY, OrderType::LIMIT};
-    std::cout << "  Adding BUY qty=5 @ 102 (matches best ask)\n";
+    std::cout << "  Adding BUY quantity=5 @ 102 (matches best ask)\n";
     book.addOrder(aggressiveBuy);
 
     std::cout << "\nOrder Book after matching:\n";

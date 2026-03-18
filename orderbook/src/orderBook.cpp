@@ -2,7 +2,7 @@
 #include "order.hpp"
 #include "orderBook.hpp"
 
-void OrderBook::_addBidOrder(Order order){
+void OrderBook::_addBidOrder(Order &order){
     while(order.quantity > 0 && !m_asks.empty()){
         auto &[best_ask_price, orders_queue] = *m_asks.begin();
         
@@ -12,14 +12,15 @@ void OrderBook::_addBidOrder(Order order){
         
         // Get the referenct to the oldest order (Price-Time Priority)
         auto &best_ask_order = orders_queue.front();
-        uint32_t traded_qty = std::min(order.quantity, best_ask_order.quantity);
+        uint32_t traded_quantity = std::min(order.quantity, best_ask_order.quantity);
         
         // Excecute the trade
-        order.quantity -= traded_qty;
-        best_ask_order.quantity -= traded_qty;
+        order.quantity -= traded_quantity;
+        best_ask_order.quantity -= traded_quantity;
         
         // Clean up the book if the order is fully filled
         if(best_ask_order.quantity == 0){
+            m_orderMap.erase(best_ask_order.id);
             orders_queue.pop_front();
             if(orders_queue.empty()){
                 m_asks.erase(best_ask_price);
@@ -28,17 +29,17 @@ void OrderBook::_addBidOrder(Order order){
     }
     if(order.quantity > 0){
         // 1. Push the order into the list
-        m_bids[order.price].push_back(std::move(order));
-
+        m_bids[order.price].push_back(order);
+        
         // 2. Capture the iterator of the element we just pushed
         auto new_order_iterator = std::prev(m_bids[order.price].end());
-
+        
         // 3. Insert into the map
         m_orderMap[order.id] = new_order_iterator;
     }
 }
 
-void OrderBook::_addAskOrder(Order order){
+void OrderBook::_addAskOrder(Order &order){
     while(order.quantity > 0 && !m_bids.empty()){
         auto &[best_bid_price, orders_queue] = *m_bids.begin();
         
@@ -48,14 +49,15 @@ void OrderBook::_addAskOrder(Order order){
         
         // Get the referenct to the oldest order (Price-Time Priority)
         auto &best_bid_order = orders_queue.front();
-        uint32_t traded_qty = std::min(order.quantity, best_bid_order.quantity);
+        uint32_t traded_quantity = std::min(order.quantity, best_bid_order.quantity);
         
         // Excecute the trade
-        order.quantity -= traded_qty;
-        best_bid_order.quantity -= traded_qty;
+        order.quantity -= traded_quantity;
+        best_bid_order.quantity -= traded_quantity;
         
         // Clean up the book if the order is fully filled
         if(best_bid_order.quantity == 0){
+            m_orderMap.erase(best_bid_order.id);
             orders_queue.pop_front();
             if(orders_queue.empty()){
                 m_bids.erase(best_bid_price);
@@ -64,7 +66,7 @@ void OrderBook::_addAskOrder(Order order){
     }
     if(order.quantity > 0){
         // 1. Push the order into the list
-        m_asks[order.price].push_back(std::move(order));
+        m_asks[order.price].push_back(order);
         
         // 2. Capture the iterator of the element we just pushed
         auto new_order_iterator = std::prev(m_asks[order.price].end());

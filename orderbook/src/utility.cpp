@@ -7,7 +7,7 @@ void OrderBook::printBook() {
     for (const auto& [price, orders] : m_bids) {
         std::cout << "Price: " << price << " -> ";
         for (const auto& order : orders) {
-            std::cout << "ID: " << order.id << ", Qty: " << order.quantity << "; ";
+            std::cout << "ID: " << order.id << ", quantity: " << order.quantity << "; ";
         }
         std::cout << std::endl;
     }
@@ -15,7 +15,7 @@ void OrderBook::printBook() {
     for (const auto& [price, orders] : m_asks) {
         std::cout << "Price: " << price << " -> ";
         for (const auto& order : orders) {
-            std::cout << "ID: " << order.id << ", Qty: " << order.quantity << "; ";
+            std::cout << "ID: " << order.id << ", quantity: " << order.quantity << "; ";
         }
         std::cout << std::endl;
     }
