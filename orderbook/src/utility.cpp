@@ -1,7 +1,7 @@
 #include <iostream>
 #include "orderBook.hpp"
 
-void OrderBook::printBook() {
+void OrderBook::printBook() const {
     std::cout << "Order Book:" << std::endl;
     std::cout << "Bids (Buy Orders):" << std::endl;
     for (const auto& [price, orders] : m_bids) {

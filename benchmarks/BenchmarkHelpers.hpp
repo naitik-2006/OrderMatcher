@@ -40,8 +40,8 @@ inline std::vector<Order> generateOrders(int count, uint32_t midPrice = 1000) {
     orders.reserve(count);
     for (int i = 0; i < count; i++) {
         OrderSide side = (i % 2 == 0) ? OrderSide::BUY : OrderSide::SELL;
-        uint32_t  price = randomPrice(midPrice - 50, midPrice + 50);
-        uint32_t  qty   = randomVolume(100, 5000);
+        uint32_t  price = randomPrice(midPrice - 1000, midPrice + 1000);
+        uint32_t  qty   = randomVolume(1, 5000);
         orders.push_back(makeOrder(i + 1, side, price, qty));
     }
     return orders;

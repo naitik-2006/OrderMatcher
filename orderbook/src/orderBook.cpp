@@ -2,7 +2,12 @@
 #include "order.hpp"
 #include "orderBook.hpp"
 
-void OrderBook::_addBidOrder(Order &order){
+#ifndef NDEBUG
+uint64_t OrderBook::totalOrdersAdded = 0;
+uint64_t OrderBook::currentOrderCount = 0;
+#endif
+
+void OrderBook::_addBidOrder(Order order){
     while(order.quantity > 0 && !m_asks.empty()){
         auto &[best_ask_price, orders_queue] = *m_asks.begin();
         
@@ -21,6 +26,11 @@ void OrderBook::_addBidOrder(Order &order){
         // Clean up the book if the order is fully filled
         if(best_ask_order.quantity == 0){
             m_orderMap.erase(best_ask_order.id);
+            
+            #ifndef NDEBUG
+                currentOrderCount--;
+            #endif
+            
             orders_queue.pop_front();
             if(orders_queue.empty()){
                 m_asks.erase(best_ask_price);
@@ -36,10 +46,14 @@ void OrderBook::_addBidOrder(Order &order){
         
         // 3. Insert into the map
         m_orderMap[order.id] = new_order_iterator;
+    } else {
+        #ifndef NDEBUG
+            currentOrderCount--;
+        #endif
     }
 }
 
-void OrderBook::_addAskOrder(Order &order){
+void OrderBook::_addAskOrder(Order order){
     while(order.quantity > 0 && !m_bids.empty()){
         auto &[best_bid_price, orders_queue] = *m_bids.begin();
         
@@ -58,6 +72,11 @@ void OrderBook::_addAskOrder(Order &order){
         // Clean up the book if the order is fully filled
         if(best_bid_order.quantity == 0){
             m_orderMap.erase(best_bid_order.id);
+            
+            #ifndef NDEBUG
+                currentOrderCount--;
+            #endif
+            
             orders_queue.pop_front();
             if(orders_queue.empty()){
                 m_bids.erase(best_bid_price);
@@ -73,6 +92,10 @@ void OrderBook::_addAskOrder(Order &order){
         
         // 3. Insert into the map
         m_orderMap[order.id] = new_order_iterator;
+    } else {
+        #ifndef NDEBUG
+            currentOrderCount--;
+        #endif
     }
 }
 
@@ -100,6 +123,11 @@ std::optional<OrderBook::OrderId> OrderBook::deleteOrder(OrderId orderId){
         }
     }
     m_orderMap.erase(orderId);
+    
+    #ifndef NDEBUG
+        currentOrderCount--;
+    #endif
+
     return orderId;
 }
 
@@ -108,13 +136,17 @@ std::optional<OrderBook::OrderId> OrderBook::modifyOrder(OrderId orderId, Price 
     if(it == m_orderMap.end()){
         return std::nullopt; 
     }
-
+    
     auto list_it = it->second;
     Price oldPrice = list_it->price;
     if(oldPrice != newPrice || newVolume > list_it->quantity){
         Order modifiedOrder = *list_it;
         modifiedOrder.price = newPrice;
         modifiedOrder.quantity = newVolume;
+        
+        #ifndef NDEBUG
+            totalOrdersAdded--;
+        #endif
         
         deleteOrder(orderId);
         addOrder(modifiedOrder);
