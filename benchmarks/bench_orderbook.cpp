@@ -14,7 +14,7 @@ auto p99_stat = [](const std::vector<double>& v) -> double {
     if (v.empty()) return 0;
     std::vector<double> copy = v;
     std::sort(copy.begin(), copy.end());
-    return copy[static_cast<size_t>(0.99 * (copy.size() - 1))];
+    return copy[static_cast<size_t>(0.99 * static_cast<double>(copy.size() - 1))];
 };
 
 auto median_stat = [](const std::vector<double>& v) -> double {
@@ -50,6 +50,10 @@ static void BM_AddOrder(benchmark::State& state) {
 
         benchmark::DoNotOptimize(book);
         benchmark::ClobberMemory();
+
+        // Expose the number of active nodes in the memory pool
+        // This confirms we are using the pool and not allocating on the heap
+        state.counters["PoolActive"] = benchmark::Counter(book.active(), benchmark::Counter::kDefaults);
 
         // Example of state counter: tracking total orders added during this specific iteration
         #ifndef NDEBUG

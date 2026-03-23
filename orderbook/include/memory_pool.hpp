@@ -114,7 +114,7 @@ private:
         m_slab[SIZE - 1].next = INVALID_INDEX;
     }
 
-    FORCE_INLINE inline bool _isFull() const noexcept {
+    FORCE_INLINE bool _isFull() const noexcept {
         return m_free_head == INVALID_INDEX;
     }
 };

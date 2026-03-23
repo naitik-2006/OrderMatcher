@@ -173,8 +173,8 @@ std::optional<OrderId> OrderBook::modifyOrder(OrderId orderId, Price newPrice, V
         auto &price_level = m_bids[node.price];
         price_level.deleteOrder(idx, m_orderPool);
 
-        node.price = newPrice;
-        node.quantity = newVolume;
+            node.price = newPrice;
+            node.quantity = newVolume;
         auto &nprice_level = m_bids[newPrice];
 
         nprice_level.m_orderCount++;
@@ -185,7 +185,7 @@ std::optional<OrderId> OrderBook::modifyOrder(OrderId orderId, Price newPrice, V
 
         if(nprice_level.m_tail != INVALID_INDEX) {
             m_orderPool[nprice_level.m_tail].next = idx;
-        } 
+                }
 
         if(nprice_level.m_head == INVALID_INDEX){
             nprice_level.m_head = idx;

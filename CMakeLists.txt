@@ -4,6 +4,9 @@ project(OrderMatcher)
 set(CMAKE_CXX_STANDARD 20)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 
+# Enable Link Time Optimization (LTO) globally
+set(CMAKE_INTERPROCEDURAL_OPTIMIZATION TRUE)
+
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>DLL")
 # 1. Fetch Google Benchmark directly from GitHub
 include(FetchContent)
