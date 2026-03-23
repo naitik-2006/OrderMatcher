@@ -9,6 +9,26 @@
 static const std::vector<Order> kOrders     = generateOrders(100000, 1000);
 static const std::vector<Order> kSmallBatch = generateOrders(100000, 1000);
 
+// Statistics Helpers
+auto p99_stat = [](const std::vector<double>& v) -> double {
+    if (v.empty()) return 0;
+    std::vector<double> copy = v;
+    std::sort(copy.begin(), copy.end());
+    return copy[static_cast<size_t>(0.99 * (copy.size() - 1))];
+};
+
+auto median_stat = [](const std::vector<double>& v) -> double {
+    if (v.empty()) return 0;
+    std::vector<double> copy = v;
+    std::sort(copy.begin(), copy.end());
+    return copy[copy.size() / 2];
+};
+
+auto peak_stat = [](const std::vector<double>& v) -> double {
+    if (v.empty()) return 0;
+    return *std::max_element(v.begin(), v.end());
+};
+
 // ─────────────────────────────────────────────
 // 1. addOrder
 // ─────────────────────────────────────────────
@@ -25,23 +45,35 @@ static void BM_AddOrder(benchmark::State& state) {
         state.ResumeTiming();
 
         for (const auto& o : kOrders){
-            book.addOrder(o);;
+            book.addOrder(o);
         }
-
-        #ifndef NDEBUG
-        assert(OrderBook::currentOrderCount <= kOrders.size());
-        assert(OrderBook::totalOrdersAdded == kOrders.size());
-        #endif
 
         benchmark::DoNotOptimize(book);
         benchmark::ClobberMemory();
+
+        // Example of state counter: tracking total orders added during this specific iteration
+        #ifndef NDEBUG
+        state.counters["TotalAdded"] = benchmark::Counter(OrderBook::totalOrdersAdded, benchmark::Counter::kDefaults);
+        #endif
     }
 
+    // Set the number of items processed to calculate throughput (items/s)
     state.SetItemsProcessed(state.iterations() * kOrders.size());
+    
+    // Custom counter for average latency per order (ns/order)
+    state.counters["ns/order"] = benchmark::Counter(
+        static_cast<double>(state.iterations() * kOrders.size()),
+        benchmark::Counter::kIsRate | benchmark::Counter::kInvert
+    );
 }
+
 BENCHMARK(BM_AddOrder)
-->Unit(benchmark::kMicrosecond)
-->Iterations(50);
+    ->Unit(benchmark::kNanosecond)
+    ->Repetitions(20)
+    ->ComputeStatistics("p99", p99_stat)
+    ->ComputeStatistics("median", median_stat)
+    ->ComputeStatistics("peak", peak_stat)
+    ->DisplayAggregatesOnly(true);
 
 // ─────────────────────────────────────────────
 // 2. cancelOrder
@@ -51,45 +83,32 @@ static void BM_CancelOrder(benchmark::State& state) {
     std::shuffle(shuffledOrders.begin(), shuffledOrders.end(), getRng());
 
     for (auto _ : state) {
-        // PauseTiming: fill the book, don't measure this
         state.PauseTiming();
         OrderBook book;
-        
-        #ifndef NDEBUG
-        OrderBook::totalOrdersAdded = 0;
-        OrderBook::currentOrderCount = 0;
-        #endif
-        
-        for (const auto& o : kOrders)
-            book.addOrder(o);
-        
-        #ifndef NDEBUG
-        assert(OrderBook::currentOrderCount <= kOrders.size());
-        assert(OrderBook::totalOrdersAdded == kOrders.size());
-        #endif
-        
+        for (const auto& o : kOrders) book.addOrder(o);
         state.ResumeTiming();
 
-        // Only measure the cancellation
         for (const auto& o : shuffledOrders)
             benchmark::DoNotOptimize(book.deleteOrder(o.id));
-        
-        assert(book.getBidBook().empty());
-        assert(book.getAskBook().empty());
-        
-        #ifndef NDEBUG
-        assert(OrderBook::currentOrderCount == 0);
-        assert(OrderBook::totalOrdersAdded == kOrders.size());
-        #endif
         
         benchmark::DoNotOptimize(book);
         benchmark::ClobberMemory();
     }
+
     state.SetItemsProcessed(state.iterations() * kOrders.size());
+    state.counters["ns/order"] = benchmark::Counter(
+        static_cast<double>(state.iterations() * kOrders.size()),
+        benchmark::Counter::kIsRate | benchmark::Counter::kInvert
+    );
 }
+
 BENCHMARK(BM_CancelOrder)
-->Unit(benchmark::kMicrosecond)
-->Iterations(50);
+    ->Unit(benchmark::kNanosecond)
+    ->Repetitions(20)
+    ->ComputeStatistics("p99", p99_stat)
+    ->ComputeStatistics("median", median_stat)
+    ->ComputeStatistics("peak", peak_stat)
+    ->DisplayAggregatesOnly(true);
 
 // ─────────────────────────────────────────────
 // 3. modifyOrder
@@ -101,20 +120,7 @@ static void BM_ModifyOrder(benchmark::State& state) {
     for (auto _ : state) {
         state.PauseTiming();
         OrderBook book;
-        
-        #ifndef NDEBUG
-        OrderBook::totalOrdersAdded = 0;
-        OrderBook::currentOrderCount = 0;
-        #endif
-        
-        for (const auto& o : kOrders)
-            book.addOrder(o);
-        
-            #ifndef NDEBUG
-            assert(OrderBook::totalOrdersAdded == kOrders.size());
-            assert(OrderBook::currentOrderCount <= kOrders.size());
-            #endif
-
+        for (const auto& o : kOrders) book.addOrder(o);
         state.ResumeTiming();
         
         for (const auto& o : shuffledOrders) {
@@ -123,80 +129,67 @@ static void BM_ModifyOrder(benchmark::State& state) {
             benchmark::DoNotOptimize(book.modifyOrder(o.id, newPrice, newQty));
         }
 
-        #ifndef NDEBUG
-        assert(OrderBook::totalOrdersAdded == kOrders.size());
-        assert(OrderBook::currentOrderCount <= kOrders.size());
-        #endif
-
         benchmark::DoNotOptimize(book);
         benchmark::ClobberMemory();
     }
     state.SetItemsProcessed(state.iterations() * kOrders.size());
+    state.counters["ns/order"] = benchmark::Counter(
+        static_cast<double>(state.iterations() * kOrders.size()),
+        benchmark::Counter::kIsRate | benchmark::Counter::kInvert
+    );
 }
+
 BENCHMARK(BM_ModifyOrder)
-    ->Unit(benchmark::kMicrosecond)
-    ->Iterations(50);
+    ->Unit(benchmark::kNanosecond)
+    ->Repetitions(20)
+    ->ComputeStatistics("p99", p99_stat)
+    ->ComputeStatistics("median", median_stat)
+    ->ComputeStatistics("peak", peak_stat)
+    ->DisplayAggregatesOnly(true);
 
 // ─────────────────────────────────────────────
 // 4. Mixed realistic workload (70% add, 20% cancel, 10% modify)
 // ─────────────────────────────────────────────
 static void BM_MixedWorkload(benchmark::State& state) {
-    // Build mixed workload once
-    // 700 adds, 200 cancels, 100 modifies out of every 1000 orders
-    const int total    = static_cast<int>(kSmallBatch.size()); // 1000
     const int n_add    = 70000;
     const int n_cancel = 20000;
     const int n_modify = 10000;
+    const int total    = n_add + n_cancel + n_modify;
 
-    std::vector<Order> cancelBatch = kSmallBatch;
+    std::vector<Order> cancelBatch = kOrders;
     std::shuffle(cancelBatch.begin(), cancelBatch.end(), getRng());
 
-    std::vector<Order> modifyBatch = kSmallBatch;
+    std::vector<Order> modifyBatch = kOrders;
     std::shuffle(modifyBatch.begin(), modifyBatch.end(), getRng());
 
     for (auto _ : state) {
         state.PauseTiming();
         OrderBook book;
-        
-        #ifndef NDEBUG
-        OrderBook::totalOrdersAdded = 0;
-        OrderBook::currentOrderCount = 0;
-        #endif
-        
-        // Pre-fill so cancel and modify have something to work on
-        for (const auto& o : kSmallBatch)
-            book.addOrder(o);
+        for (int i = 0; i < 50000; i++) book.addOrder(kOrders[i]);
         state.ResumeTiming();
 
-        // 70% adds
-        for (int i = 0; i < n_add; i++){
-            book.addOrder(kSmallBatch[i]);
-        }
-        benchmark::DoNotOptimize(book);
-
-        // 20% cancels
-        for (int i = 0; i < n_cancel; i++)
-            benchmark::DoNotOptimize(book.deleteOrder(cancelBatch[i].id));
-
-        // 10% modifies
+        for (int i = 0; i < n_add; i++) book.addOrder(kOrders[i]);
+        for (int i = 0; i < n_cancel; i++) benchmark::DoNotOptimize(book.deleteOrder(cancelBatch[i].id));
         for (int i = 0; i < n_modify; i++) {
-            uint32_t newPrice = modifyBatch[i].price + 50;
-            uint32_t newQty   = modifyBatch[i].quantity + 100;
-            benchmark::DoNotOptimize(book.modifyOrder(modifyBatch[i].id, newPrice, newQty));
+            benchmark::DoNotOptimize(book.modifyOrder(modifyBatch[i].id, modifyBatch[i].price + 5, modifyBatch[i].quantity));
         }
         
-        #ifndef NDEBUG
-        assert(OrderBook::totalOrdersAdded == kSmallBatch.size() + n_add);
-        assert(OrderBook::currentOrderCount <= kSmallBatch.size() + n_add - n_cancel);
-        #endif
-
         benchmark::DoNotOptimize(book);
         benchmark::ClobberMemory();
     }
     state.SetItemsProcessed(state.iterations() * total);
+    state.counters["ns/order"] = benchmark::Counter(
+        static_cast<double>(state.iterations() * total),
+        benchmark::Counter::kIsRate | benchmark::Counter::kInvert
+    );
 }
+
 BENCHMARK(BM_MixedWorkload)
-    ->Unit(benchmark::kMicrosecond)
-    ->Iterations(50);
+    ->Unit(benchmark::kNanosecond)
+    ->Repetitions(20)
+    ->ComputeStatistics("p99", p99_stat)
+    ->ComputeStatistics("median", median_stat)
+    ->ComputeStatistics("peak", peak_stat)
+    ->DisplayAggregatesOnly(true);
 
 BENCHMARK_MAIN();

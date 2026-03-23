@@ -13,7 +13,6 @@ protected:
     Order makeOrder(uint64_t id, uint32_t price, uint32_t qty, OrderSide side) {
         Order o;
         o.id        = id;
-        o.timestamp = 0;
         o.price     = price;
         o.quantity  = qty;
         o.side      = side;

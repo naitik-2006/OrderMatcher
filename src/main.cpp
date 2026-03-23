@@ -59,12 +59,11 @@ void handleAddOrder(OrderBook& book) {
     std::cout << "--- Add New Order ---\n";
 
     uint64_t id        = readUint64("Order ID: ");
-    uint64_t timestamp = readUint64("Timestamp: ");
     uint32_t price     = readUint32("Price: ");
     uint32_t quantity  = readUint32("quantity: ");
     OrderSide side     = readSide();
 
-    Order order = {id, timestamp, price, quantity, side, OrderType::LIMIT};
+    Order order = {id, price, quantity, side, OrderType::LIMIT};
     book.addOrder(order);
 
     std::cout << "\n>> Order " << id << " added successfully.\n";
@@ -109,12 +108,12 @@ void runDemo(OrderBook& book) {
     std::cout << "[Phase 1] Adding initial orders...\n";
 
     Order orders[] = {
-        {1, 1000000001, 100, 10, OrderSide::BUY,  OrderType::LIMIT},  // Buy  10 @ 100
-        {2, 1000000002, 99,  15, OrderSide::BUY,  OrderType::LIMIT},  // Buy  15 @ 99
-        {3, 1000000003, 98,  20, OrderSide::BUY,  OrderType::LIMIT},  // Buy  20 @ 98
-        {4, 1000000004, 102, 12, OrderSide::SELL, OrderType::LIMIT},  // Sell 12 @ 102
-        {5, 1000000005, 103, 8,  OrderSide::SELL, OrderType::LIMIT},  // Sell  8 @ 103
-        {6, 1000000006, 105, 25, OrderSide::SELL, OrderType::LIMIT},  // Sell 25 @ 105
+        {1, 100, 10, OrderSide::BUY,  OrderType::LIMIT},  // Buy  10 @ 100
+        {2, 99,  15, OrderSide::BUY,  OrderType::LIMIT},  // Buy  15 @ 99
+        {3, 98,  20, OrderSide::BUY,  OrderType::LIMIT},  // Buy  20 @ 98
+        {4, 102, 12, OrderSide::SELL, OrderType::LIMIT},  // Sell 12 @ 102
+        {5, 103, 8,  OrderSide::SELL, OrderType::LIMIT},  // Sell  8 @ 103
+        {6, 105, 25, OrderSide::SELL, OrderType::LIMIT},  // Sell 25 @ 105
     };
 
     for (auto& o : orders) {
@@ -130,7 +129,7 @@ void runDemo(OrderBook& book) {
     // ---- Phase 2: Matching trade ----
     printSeparator();
     std::cout << "[Phase 2] Incoming aggressive buy order that crosses the spread...\n";
-    Order aggressiveBuy = {7, 1000000007, 102, 5, OrderSide::BUY, OrderType::LIMIT};
+    Order aggressiveBuy = {7, 102, 5, OrderSide::BUY, OrderType::LIMIT};
     std::cout << "  Adding BUY quantity=5 @ 102 (matches best ask)\n";
     book.addOrder(aggressiveBuy);
 
@@ -152,11 +151,11 @@ void runDemo(OrderBook& book) {
     printSeparator();
     std::cout << "[Phase 4] Adding more depth to the book...\n";
     Order moreBuys[] = {
-        {8,  1000000008, 100, 5,  OrderSide::BUY, OrderType::LIMIT},  // Another bid at 100
-        {9,  1000000009, 101, 12, OrderSide::BUY, OrderType::LIMIT},  // New best bid
+        {8, 100, 5,  OrderSide::BUY, OrderType::LIMIT},  // Another bid at 100
+        {9, 101, 12, OrderSide::BUY, OrderType::LIMIT},  // New best bid
     };
     Order moreSells[] = {
-        {10, 1000000010, 104, 10, OrderSide::SELL, OrderType::LIMIT},
+        {10, 104, 10, OrderSide::SELL, OrderType::LIMIT},
     };
 
     for (auto& o : moreBuys)  { book.addOrder(o); }

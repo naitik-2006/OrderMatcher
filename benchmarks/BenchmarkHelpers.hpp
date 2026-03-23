@@ -26,7 +26,6 @@ inline uint32_t randomPrice(uint32_t L, uint32_t R) {
 inline Order makeOrder(uint64_t id, OrderSide side, uint32_t price, uint32_t qty) {
     Order o;
     o.id        = id;
-    o.timestamp = std::chrono::high_resolution_clock::now().time_since_epoch().count();
     o.price     = price;
     o.quantity  = qty;
     o.side      = side;

@@ -2,27 +2,28 @@
 
 // Standard Libraries
 #include <cstdint> // For strict width integer types
-#include <iostream>
 #include <map>
-#include <list>
 #include <optional>
 #include <unordered_map>
 #include "order.hpp"
+#include "types.hpp"
+#include "priceLevel.hpp"
+#include "memory_pool.hpp"
 
 class OrderBook{
-    using OrderId = uint64_t;
-    using Price = uint32_t;
-    using Volume = uint32_t;
+
+    using BidMap = std::map<Price, PriceLevel, std::greater<Price>>;
+    using AskMap = std::map<Price, PriceLevel>;
 
     private :
-        std::map<Price, std::list<Order>, std::greater<Price>> m_bids;
-        std::map<Price, std::list<Order>> m_asks;
+        BidMap m_bids;
+        AskMap m_asks;
+        MemoryPool<OrderNode, CAPACITY> m_orderPool;
 
-        std::unordered_map<uint64_t, std::list<Order>::iterator> m_orderMap;
+        std::unordered_map<OrderId, OrderIdx> m_orderMap;
 
-        void _printBook();
-        void _addBidOrder(Order order);
-        void _addAskOrder(Order order);
+        void _addBidOrder(Order& order);
+        void _addAskOrder(Order& order);
     public :
 
         #ifndef NDEBUG
@@ -30,8 +31,8 @@ class OrderBook{
         static uint64_t currentOrderCount;
         #endif
 
-        const std::map<Price, std::list<Order>, std::greater<Price>>& getBidBook() const { return m_bids; }
-        const std::map<Price, std::list<Order>>& getAskBook() const { return m_asks; }
+        FORCE_INLINE const BidMap& getBidBook() const { return m_bids; }
+        FORCE_INLINE const AskMap& getAskBook() const { return m_asks; }
 
         void addOrder(Order order){
             
@@ -50,13 +51,26 @@ class OrderBook{
 
         std::optional<OrderId> deleteOrder(OrderId orderId);
         std::optional<OrderId> modifyOrder(OrderId orderId, Price price, Volume volume);
+        
         void printBook () const;
 
         void clear() {
             m_bids.clear();
             m_asks.clear();
             m_orderMap.clear();
+            m_orderPool.reset();
+
+            #ifndef NDEBUG
+            totalOrdersAdded = 0;
+            currentOrderCount = 0;
+            #endif
         }
+
+        // In MemoryPool — already have m_active_count tracked
+        [[nodiscard]] size_t active() const noexcept { 
+            return m_orderPool.active(); 
+        }
+
 
         // We will implement it later
         // void matchOrders();

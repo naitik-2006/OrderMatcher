@@ -17,3 +17,7 @@ The primary reasons are:
 ### Debug-only Integrity Tracking
 We use static variables like `totalOrdersAdded` and `currentOrderCount` to monitor the internal consistency of the book. These are wrapped in `#ifndef NDEBUG` macros to ensure they are completely stripped away in Release builds. 
 - This ensures zero memory and instruction overhead in production while giving high observability during debugging and testing.
+
+- According to online source, trade cancel has high priority compared to the trade execution
+- Using template instead of class argument for the price level allows us to use different memory pool for different price level without saving the size inside the price level object
+- Currently we are allocation only some fixed size, but we can change it like the implementation of the deque of multi level page threading to allocate the additional space in case of busy market

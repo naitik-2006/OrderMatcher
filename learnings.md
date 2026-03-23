@@ -5,3 +5,5 @@ those theoretical possible cases of pointer aliasing, some compiler optimization
 outcome of code; hence, those optimizations are disabled. For instance, the following code would
 
 CPU pinning, or processor affinity, is the practice of binding a specific software process, thread, or virtual machine (VM) to a dedicated CPU core or set of cores. This prevents the operating system's scheduler from moving the task between cores, resulting in improved cache performance, reduced latency, and more deterministic execution
+
+noexpect allow compiler optimization by removing some exception safety code, and for some class allows move constructor
