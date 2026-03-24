@@ -6,4 +6,10 @@ outcome of code; hence, those optimizations are disabled. For instance, the foll
 
 CPU pinning, or processor affinity, is the practice of binding a specific software process, thread, or virtual machine (VM) to a dedicated CPU core or set of cores. This prevents the operating system's scheduler from moving the task between cores, resulting in improved cache performance, reduced latency, and more deterministic execution
 
-noexpect allow compiler optimization by removing some exception safety code, and for some class allows move constructor
+noexcept allow compiler optimization by removing some exception safety code, and for some class allows move constructor
+
+Adding [[nodiscard]] just at the time of declaration is enough to make the compiler warn you if the return value is not used
+
+Adding const to the function declaration is enough to make the function const
+
+Adding const allow various optimization, even if value is decided at the runtime [need to look into this in detail]

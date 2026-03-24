@@ -1,77 +1,65 @@
 #pragma once
 
-// Standard Libraries
-#include <cstdint> // For strict width integer types
-#include <map>
+#include <cstdint>
 #include <optional>
-#include <unordered_map>
+#include "order_map.hpp"
 #include "order.hpp"
 #include "types.hpp"
 #include "priceLevel.hpp"
 #include "memory_pool.hpp"
+#include "flat_map.hpp"      // replaces <map>
 
-class OrderBook{
+class OrderBook {
+public:
+    using BidMap = FlatMap<PriceLevel, true>;    // highest-price-first
+    using AskMap = FlatMap<PriceLevel, false>;   // lowest-price-first
 
-    using BidMap = std::map<Price, PriceLevel, std::greater<Price>>;
-    using AskMap = std::map<Price, PriceLevel>;
+private:
+    BidMap m_bids;
+    AskMap m_asks;
+    MemoryPool<OrderNode, CAPACITY> m_orderPool;
+    OrderMap                        m_orderMap;
 
-    private :
-        BidMap m_bids;
-        AskMap m_asks;
-        MemoryPool<OrderNode, CAPACITY> m_orderPool;
+    void _addBidOrder(Order& order);
+    void _addAskOrder(Order& order);
 
-        std::unordered_map<OrderId, OrderIdx> m_orderMap;
+public:
+    #ifndef NDEBUG
+    static uint64_t totalOrdersAdded;
+    static uint64_t currentOrderCount;
+    #endif
 
-        void _addBidOrder(Order& order);
-        void _addAskOrder(Order& order);
-    public :
+    FORCE_INLINE const BidMap& getBidBook() const { return m_bids; }
+    FORCE_INLINE const AskMap& getAskBook() const { return m_asks; }
 
-        #ifndef NDEBUG
-        static uint64_t totalOrdersAdded;
-        static uint64_t currentOrderCount;
-        #endif
-
-        FORCE_INLINE const BidMap& getBidBook() const { return m_bids; }
-        FORCE_INLINE const AskMap& getAskBook() const { return m_asks; }
-
-        void addOrder(Order order){
-            
-            #ifndef NDEBUG
-            totalOrdersAdded++;
-            currentOrderCount++;
-            #endif
-
-            if(order.side == OrderSide::BUY){
-                _addBidOrder(order);
-            }
-            else if(order.side == OrderSide::SELL){
-                _addAskOrder(order);
-            }
+    FORCE_INLINE void addOrder(Order order) {
+        if(order.side == OrderSide::BUY){
+            _addBidOrder(order);
         }
-
-        std::optional<OrderId> deleteOrder(OrderId orderId);
-        std::optional<OrderId> modifyOrder(OrderId orderId, Price price, Volume volume);
-        
-        void printBook () const;
-
-        void clear() {
-            m_bids.clear();
-            m_asks.clear();
-            m_orderMap.clear();
-            m_orderPool.reset();
-
-            #ifndef NDEBUG
-            totalOrdersAdded = 0;
-            currentOrderCount = 0;
-            #endif
+        else if(order.side == OrderSide::SELL){
+            _addAskOrder(order);
         }
+    }
 
-        // In MemoryPool — already have m_active_count tracked
-        [[nodiscard]] size_t active() const noexcept { 
-            return m_orderPool.active(); 
-        }
+    std::optional<OrderId> deleteOrder(OrderId orderId);
+    [[nodiscard]] std::optional<OrderId> modifyOrder(OrderId orderId, Price newPrice, Volume newVolume);
 
+    void printBook() const;
 
-        // We will implement it later
-        // void matchOrders();
+    void clear() {
+        m_bids.clear();
+        m_asks.clear();
+        m_orderMap.clear();
+        m_orderPool.reset();
+    }
+
+    // In MemoryPool — already have m_active_count tracked
+    [[nodiscard]] size_t active() const noexcept { 
+        return m_orderPool.active(); 
+    }
+
+    ~OrderBook(){
+        clear();
+    }
+    
 };

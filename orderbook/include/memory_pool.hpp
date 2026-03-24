@@ -2,10 +2,7 @@
 
 #include <cstdint>
 #include <cstddef>
-#include <cassert>
 #include <concepts>
-#include <new>
-#include "order.hpp"
 
 template<typename T>
 concept HasNext = requires(T t) {
@@ -100,21 +97,15 @@ public:
         delete[] m_slab;
     }
 
-    // In MemoryPool — already have m_active_count tracked
+    // Number of currently live (allocated) slots.
     [[nodiscard]] FORCE_INLINE size_t active() const noexcept { 
         return m_active_count; 
     }
 
 private:
     void _initFreeStack() noexcept {
-        for(Index i = 0; i < SIZE; ++i){
-            m_slab[i].next = i + 1;
-        }
-
+        for (Index i = 0; i < SIZE; ++i)
+            m_slab[i].next = static_cast<Index>(i + 1);
         m_slab[SIZE - 1].next = INVALID_INDEX;
-    }
-
-    FORCE_INLINE bool _isFull() const noexcept {
-        return m_free_head == INVALID_INDEX;
     }
 };

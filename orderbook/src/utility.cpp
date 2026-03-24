@@ -2,30 +2,30 @@
 #include "orderBook.hpp"
 
 void OrderBook::printBook() const {
-    std::cout << "\nOrder Book State:" << std::endl;
-    
-    std::cout << "  --- ASKS ---" << std::endl;
-    for (const auto& [price, price_level] : m_asks) {
-        std::cout << "    Price: " << price << " -> ";
-        OrderIdx curr = price_level.head();
-        while(curr != INVALID_INDEX){
+    std::cout << "\nOrder Book State:\n";
+
+    std::cout << "  --- ASKS ---\n";
+    for (auto it = m_asks.begin(); it != m_asks.end(); ++it) {
+        std::cout << "    Price: " << it.price() << " -> ";
+        OrderIdx curr = it.level().head();
+        while (curr != INVALID_INDEX) {
             const auto& node = m_orderPool[curr];
             std::cout << "[ID: " << node.id << ", Qty: " << node.quantity << "] ";
             curr = node.next;
         }
-        std::cout << std::endl;
+        std::cout << '\n';
     }
 
-    std::cout << "  --- BIDS ---" << std::endl;
-    for (const auto& [price, price_level] : m_bids) {
-        std::cout << "    Price: " << price << " -> ";
-        OrderIdx curr = price_level.head();
-        while(curr != INVALID_INDEX){
+    std::cout << "  --- BIDS ---\n";
+    for (auto it = m_bids.begin(); it != m_bids.end(); ++it) {
+        std::cout << "    Price: " << it.price() << " -> ";
+        OrderIdx curr = it.level().head();
+        while (curr != INVALID_INDEX) {
             const auto& node = m_orderPool[curr];
             std::cout << "[ID: " << node.id << ", Qty: " << node.quantity << "] ";
             curr = node.next;
         }
-        std::cout << std::endl;
+        std::cout << '\n';
     }
-    std::cout << "------------------" << std::endl;
+    std::cout << "------------------\n";
 }

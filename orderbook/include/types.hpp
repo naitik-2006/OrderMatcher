@@ -1,6 +1,7 @@
 #pragma once
 
-// types.hpp
+#include <cstdint>
+#include <cstddef>
 
 #if defined(_MSC_VER)
     // MSVC

@@ -1,79 +1,62 @@
-#include <cassert>
+#include <iostream>
 #include "order.hpp"
 #include "orderBook.hpp"
 
 #ifndef NDEBUG
-uint64_t OrderBook::totalOrdersAdded = 0;
+uint64_t OrderBook::totalOrdersAdded  = 0;
 uint64_t OrderBook::currentOrderCount = 0;
 #endif
 
-void OrderBook::_addBidOrder(Order& order){
-    while(order.quantity > 0 && !m_asks.empty()){
-        auto &[best_ask_price, price_level] = *m_asks.begin();
-        
-        if(order.price < best_ask_price){
-            break;
-        }
 
-        while(order.quantity > 0 && !price_level.isEmpty()){
-            // Get referenct to the oldest order (Price-Time Priority)
-            OrderIdx headIdx = price_level.head();
-            auto &best_ask_order = m_orderPool[headIdx];
-            Volume traded_quantity = std::min(order.quantity, best_ask_order.quantity);
-            
-            // Execute the trade
-            order.quantity -= traded_quantity;
-            best_ask_order.quantity -= traded_quantity;
-            
-            // Clean up the book if the order is fully filled
-            if(best_ask_order.quantity == 0){
-                m_orderMap.erase(best_ask_order.id);
-                
-                #ifndef NDEBUG
-                    currentOrderCount--;
-                #endif
-                
-                price_level.deleteOrder(m_orderPool);
+void OrderBook::_addBidOrder(Order& order) {
+
+    // Reason behind using pointer is, reference is indirectly using pointer
+    // See decision/structural_binding.md for more detail
+    auto ask_it = m_asks.begin();
+
+    while (order.quantity > 0 && ask_it.valid() && order.price >= ask_it.price()) {
+
+        PriceLevel& price_level = ask_it.level();
+        while (order.quantity > 0 && !price_level.isEmpty()) {
+
+            // Using the const variable, does not help here, just for safety
+            const OrderIdx headIdx = price_level.head();
+            Order& best_order = m_orderPool[headIdx];
+            const Volume fill = std::min(order.quantity, best_order.quantity);
+
+            order.quantity  -= fill;
+            best_order.quantity -= fill;
+
+            if (best_order.quantity == 0) {
+                m_orderMap.erase(best_order.id);
+                price_level.deleteOrder(m_orderPool); // O(1) head deletion
                 m_orderPool.free(headIdx);
             }
         }
 
-        if(price_level.isEmpty()){
-            m_asks.erase(m_asks.begin());
-        }
+        if (price_level.isEmpty()) ask_it = m_asks.erase(ask_it);
     }
 
-    if(order.quantity > 0){
-        // Allocate a slot in the pool
-        OrderIdx newIdx = m_orderPool.alloc();
-        if(newIdx == INVALID_INDEX){
-             // Handle pool exhaustion (For now just return)
-             return;
-        }
-        
+    if (order.quantity > 0) {
+        const OrderIdx newIdx = m_orderPool.alloc();
         m_orderPool[newIdx] = order;
-
-        // Push the order into the price level
-        m_bids[order.price].addOrder(newIdx, m_orderPool);
-        
-        // Insert into the map for O(1) orderId -> OrderIdx lookup
-        m_orderMap[order.id] = newIdx;
+        m_bids.activate(order.price).addOrder(newIdx, m_orderPool);
+        m_orderMap.insert(order.id, newIdx);
     } else {
         #ifndef NDEBUG
-            currentOrderCount--;
+        currentOrderCount--;
         #endif
     }
 }
 
-void OrderBook::_addAskOrder(Order& order){
-    while(order.quantity > 0 && !m_bids.empty()){
-        auto &[best_bid_price, price_level] = *m_bids.begin();
-        
-        if(order.price > best_bid_price){
-            break;
-        }
-        
+void OrderBook::_addAskOrder(Order& order) {
+    auto bid_it = m_bids.begin();
+    
+    while (order.quantity > 0 && bid_it.valid() && order.price <= bid_it.price()) {
+
+        PriceLevel& price_level = bid_it.level();
         while(order.quantity > 0 && !price_level.isEmpty()){
+            
             // Get referenct to the oldest order (Price-Time Priority)
             OrderIdx headIdx = price_level.head();
             auto &best_bid_order = m_orderPool[headIdx];
@@ -88,7 +71,7 @@ void OrderBook::_addAskOrder(Order& order){
                 m_orderMap.erase(best_bid_order.id);
                 
                 #ifndef NDEBUG
-                    currentOrderCount--;
+                currentOrderCount--;
                 #endif
             
                 price_level.deleteOrder(m_orderPool);
@@ -96,104 +79,83 @@ void OrderBook::_addAskOrder(Order& order){
             }
         }
 
-        if(price_level.isEmpty()){
-            m_bids.erase(m_bids.begin());
-        }
+        if (price_level.isEmpty()) bid_it = m_bids.erase(bid_it);
     }
-    
-    if(order.quantity > 0){
-        // Allocate a slot in the pool
-        OrderIdx newIdx = m_orderPool.alloc();
-        if(newIdx == INVALID_INDEX){
-             return;
-        }
-        
-        m_orderPool[newIdx] = order; // Copy order data
-        
-        // Push the order into the price level
-        m_asks[order.price].addOrder(newIdx, m_orderPool);
-        
-        // Insert into the map for O(1) orderId -> OrderIdx lookup
-        m_orderMap[order.id] = newIdx;
+
+    if (order.quantity > 0) {
+        const OrderIdx newIdx = m_orderPool.alloc();
+        m_orderPool[newIdx] = order;
+        m_asks.activate(order.price).addOrder(newIdx, m_orderPool);
+        m_orderMap.insert(order.id, newIdx);
     } else {
         #ifndef NDEBUG
-            currentOrderCount--;
+        currentOrderCount--;
         #endif
     }
 }
 
-std::optional<OrderId> OrderBook::deleteOrder(OrderId orderId){
-    auto it = m_orderMap.find(orderId);
-    if(it == m_orderMap.end()){
+// ─────────────────────────────────────────────────────────────────────────────
+std::optional<OrderId> OrderBook::deleteOrder(OrderId orderId) {
+    const OrderIdx idx = m_orderMap.find(orderId);
+    if (idx == INVALID_INDEX) {
+        #ifndef NDEBUG
+        std::cerr << "Delete : Order Id " << orderId << " already matched / not found\n";
+        #endif
         return std::nullopt;
     }
 
-    OrderIdx idx = it->second;
-    auto &node = m_orderPool[idx];
-    Price price = node.price;
-    
-    if(node.side == OrderSide::BUY){
-        auto &price_level = m_bids[price];
+    const Order& node = m_orderPool[idx];
+
+    if (node.side == OrderSide::BUY) {
+        auto price_it = m_bids.find(node.price);
+        auto& price_level = price_it.level();
         price_level.deleteOrder(idx, m_orderPool);
-        
-        if(price_level.isEmpty()){
-            m_bids.erase(price);
-        }
-    }
-    else{
-        auto &price_level = m_asks[price];
+        if (price_level.isEmpty()) m_bids.erase(price_it);
+    } else {
+        auto price_it = m_asks.find(node.price);
+        auto& price_level = price_it.level();
         price_level.deleteOrder(idx, m_orderPool);
-        
-        if(price_level.isEmpty()){
-            m_asks.erase(price);
-        }
+        if (price_level.isEmpty()) m_asks.erase(price_it);
     }
-    
+
     m_orderPool.free(idx);
-    m_orderMap.erase(it);
-    
+    m_orderMap.erase(orderId);
+
     #ifndef NDEBUG
-        currentOrderCount--;
+    currentOrderCount--;
     #endif
 
     return orderId;
 }
 
-std::optional<OrderId> OrderBook::modifyOrder(OrderId orderId, Price newPrice, Volume newVolume){
-    auto it = m_orderMap.find(orderId);
-    if(it == m_orderMap.end()){
+// ─────────────────────────────────────────────────────────────────────────────
+std::optional<OrderId> OrderBook::modifyOrder(OrderId orderId, Price newPrice, Volume newVolume) {
+    const OrderIdx idx = m_orderMap.find(orderId);
+    if (idx == INVALID_INDEX) {
+        #ifndef NDEBUG
+        std::cerr << "Order Id " << orderId << " already matched / not found\n";
+        #endif
         return std::nullopt; 
     }
-    
-    OrderIdx idx = it->second;
-    auto &node = m_orderPool[idx];
-    
-    if(node.price != newPrice || newVolume > node.quantity){
-        // Price change or volume increase requires re-ordering (loses priority)
-        auto &price_level = m_bids[node.price];
-        price_level.deleteOrder(idx, m_orderPool);
 
-            node.price = newPrice;
-            node.quantity = newVolume;
-        auto &nprice_level = m_bids[newPrice];
+    auto& node = m_orderPool[idx];
 
-        nprice_level.m_orderCount++;
-        nprice_level.m_totalVolume += newVolume;
-        
-        node.prev = nprice_level.m_tail;
-        node.next = INVALID_INDEX;
+    const bool price_changed   = (node.price != newPrice);
+    const bool volume_increase = (newVolume > node.quantity);
 
-        if(nprice_level.m_tail != INVALID_INDEX) {
-            m_orderPool[nprice_level.m_tail].next = idx;
-                }
-
-        if(nprice_level.m_head == INVALID_INDEX){
-            nprice_level.m_head = idx;
-        }
-    }
-    else{
-        // Volume decrease or same volume: keep priority
+    if (price_changed || volume_increase) {
+        // Re-insert: remove from old level, add to tail of new level
+        deleteOrder(orderId);
+        addOrder({orderId, newPrice, newVolume, node.side, node.type});
+    } else {
+        // In-place: volume decrease — keep time priority
+        const Volume delta = node.quantity - newVolume;
+        if (node.side == OrderSide::BUY)
+            m_bids.find(node.price).level().reduceVolume(delta);
+        else
+            m_asks.find(node.price).level().reduceVolume(delta);
         node.quantity = newVolume;
     }
+
     return orderId;
 }

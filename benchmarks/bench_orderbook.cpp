@@ -43,18 +43,18 @@ static void BM_AddOrder(benchmark::State& state) {
         #endif
         
         state.ResumeTiming();
-
+        
         for (const auto& o : kOrders){
             book.addOrder(o);
         }
-
+        
         benchmark::DoNotOptimize(book);
         benchmark::ClobberMemory();
-
+        
         // Expose the number of active nodes in the memory pool
         // This confirms we are using the pool and not allocating on the heap
         state.counters["PoolActive"] = benchmark::Counter(book.active(), benchmark::Counter::kDefaults);
-
+        
         // Example of state counter: tracking total orders added during this specific iteration
         #ifndef NDEBUG
         state.counters["TotalAdded"] = benchmark::Counter(OrderBook::totalOrdersAdded, benchmark::Counter::kDefaults);
@@ -92,7 +92,7 @@ static void BM_CancelOrder(benchmark::State& state) {
         for (const auto& o : kOrders) book.addOrder(o);
         state.ResumeTiming();
 
-        for (const auto& o : shuffledOrders)
+        for (const auto& o : kOrders)
             benchmark::DoNotOptimize(book.deleteOrder(o.id));
         
         benchmark::DoNotOptimize(book);
