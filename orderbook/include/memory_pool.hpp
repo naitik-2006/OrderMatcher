@@ -18,18 +18,19 @@ class MemoryPool {
 
 public:
     using Index = uint32_t;
-    static constexpr Index INVALID_INDEX = SIZE;
+    static constexpr Index INVALID_INDEX = ::INVALID_INDEX;
 
 private:
-    T* m_slab{nullptr};         
     Index  m_free_head{INVALID_INDEX};    
+    
+    T* m_slab{nullptr};         
     size_t m_active_count{0}; 
 
 public:
 
     MemoryPool() : 
-        m_slab(new T[SIZE]),
         m_free_head(0),
+        m_slab(new T[SIZE]),
         m_active_count(0)
     {
         _initFreeStack();
@@ -39,8 +40,8 @@ public:
     MemoryPool& operator=(const MemoryPool&) = delete;
 
     MemoryPool(MemoryPool&& other) noexcept :
-        m_slab(other.m_slab),
         m_free_head(other.m_free_head),
+        m_slab(other.m_slab),
         m_active_count(other.m_active_count)
     {
         other.m_slab = nullptr;
@@ -104,7 +105,7 @@ public:
 
 private:
     void _initFreeStack() noexcept {
-        for (Index i = 0; i < SIZE; ++i)
+        for (Index i = 0; i < SIZE - 1; ++i)
             m_slab[i].next = static_cast<Index>(i + 1);
         m_slab[SIZE - 1].next = INVALID_INDEX;
     }

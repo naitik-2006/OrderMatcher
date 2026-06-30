@@ -1,5 +1,7 @@
 #include <gtest/gtest.h>
+#include <vector>
 #include "orderBook.hpp"
+#include "trade.hpp"
 
 class OrderBookTest : public ::testing::Test {
 protected:
@@ -197,4 +199,122 @@ TEST_F(OrderBookTest, PriceTimePriorityFIFO) {
 
     EXPECT_FALSE(book.deleteOrder(1).has_value()); // order 1 consumed
     EXPECT_TRUE(book.deleteOrder(2).has_value());  // order 2 still alive
+}
+
+// TRADE LISTENER TESTS
+
+// Test fixture: records every Trade fired by the engine
+struct RecordingListener : public TradeListener {
+    std::vector<Trade> trades;
+    void onTrade(const Trade& t) noexcept override {
+        trades.push_back(t);
+    }
+    void reset() { trades.clear(); }
+};
+
+class TradeListenerTest : public ::testing::Test {
+protected:
+    RecordingListener listener;
+    // listener is passed into the book — book calls listener.onTrade() on fill.
+    OrderBook book{&listener};
+
+    void SetUp() override {
+        book.clear();
+        listener.reset();
+    }
+
+    Order makeOrder(uint64_t id, uint32_t price, uint32_t qty, OrderSide side) {
+        Order o;
+        o.id       = id;
+        o.price    = price;
+        o.quantity = qty;
+        o.side     = side;
+        o.type     = OrderType::LIMIT;
+        return o;
+    }
+};
+
+// No match — no trades should fire
+TEST_F(TradeListenerTest, NoMatchNoTrades) {
+    book.addOrder(makeOrder(1, 900,  10, OrderSide::BUY));
+    book.addOrder(makeOrder(2, 1000, 10, OrderSide::SELL));
+    EXPECT_TRUE(listener.trades.empty());
+}
+
+// Full match — exactly one trade fires
+TEST_F(TradeListenerTest, FullMatchFiresOneTrade) {
+    book.addOrder(makeOrder(1, 1000, 10, OrderSide::SELL));  // maker
+    book.addOrder(makeOrder(2, 1000, 10, OrderSide::BUY));   // taker
+
+    ASSERT_EQ(listener.trades.size(), 1u);
+    const Trade& t = listener.trades[0];
+
+    EXPECT_EQ(t.taker_id, 2u);
+    EXPECT_EQ(t.maker_id, 1u);
+    EXPECT_EQ(t.price,    1000u);
+    EXPECT_EQ(t.quantity, 10u);
+    EXPECT_GT(t.trade_id, 0u);
+    EXPECT_GT(t.timestamp, 0u);
+}
+
+// Partial fill: taker qty < maker qty — one trade, maker remains
+TEST_F(TradeListenerTest, PartialFillFiresOneTrade) {
+    book.addOrder(makeOrder(1, 1000, 20, OrderSide::SELL));  // maker qty=20
+    book.addOrder(makeOrder(2, 1000,  5, OrderSide::BUY));   // taker qty=5
+
+    ASSERT_EQ(listener.trades.size(), 1u);
+    EXPECT_EQ(listener.trades[0].quantity, 5u);   // only 5 filled
+    EXPECT_EQ(listener.trades[0].taker_id, 2u);
+    EXPECT_EQ(listener.trades[0].maker_id, 1u);
+}
+
+// Partial fill: taker qty > one maker — two fills (sweeps two maker orders)
+TEST_F(TradeListenerTest, TakerSweepsTwoMakers) {
+    book.addOrder(makeOrder(1, 1000, 5, OrderSide::SELL));   // maker 1, qty=5
+    book.addOrder(makeOrder(2, 1000, 5, OrderSide::SELL));   // maker 2, qty=5
+    book.addOrder(makeOrder(3, 1000, 10, OrderSide::BUY));   // taker sweeps both
+
+    ASSERT_EQ(listener.trades.size(), 2u);
+    EXPECT_EQ(listener.trades[0].maker_id, 1u);
+    EXPECT_EQ(listener.trades[1].maker_id, 2u);
+    EXPECT_EQ(listener.trades[0].taker_id, 3u);
+    EXPECT_EQ(listener.trades[1].taker_id, 3u);
+}
+
+// trade_id must be monotonically increasing across fills
+TEST_F(TradeListenerTest, TradeIdMonotonicallyIncreasing) {
+    // Three pairs of matching orders — three fills
+    for (uint64_t id = 1; id <= 6; id += 2) {
+        book.addOrder(makeOrder(id,   1000, 10, OrderSide::SELL));
+        book.addOrder(makeOrder(id+1, 1000, 10, OrderSide::BUY));
+    }
+
+    ASSERT_EQ(listener.trades.size(), 3u);
+    EXPECT_LT(listener.trades[0].trade_id, listener.trades[1].trade_id);
+    EXPECT_LT(listener.trades[1].trade_id, listener.trades[2].trade_id);
+}
+
+// Execution price must always be the maker's limit price
+TEST_F(TradeListenerTest, FillPriceIsMakersPrice) {
+    book.addOrder(makeOrder(1, 1000, 10, OrderSide::SELL));   // maker at 1000
+    book.addOrder(makeOrder(2, 1050, 10, OrderSide::BUY));    // taker willing to pay 1050
+
+    ASSERT_EQ(listener.trades.size(), 1u);
+    EXPECT_EQ(listener.trades[0].price, 1000u);  // fills at maker's price, not taker's
+}
+
+// No fills when engine constructed without listener (nullptr)
+TEST(TradeListenerBasic, NullListenerDoesNotCrash) {
+    OrderBook book;  // listener = nullptr
+    Order sell, buy;
+    sell.id = 1; sell.price = 1000; sell.quantity = 10;
+    sell.side = OrderSide::SELL; sell.type = OrderType::LIMIT;
+    buy.id  = 2; buy.price  = 1000; buy.quantity  = 10;
+    buy.side = OrderSide::BUY;  buy.type = OrderType::LIMIT;
+
+    // Must not crash even though listener is nullptr
+    EXPECT_NO_THROW({
+        book.addOrder(sell);
+        book.addOrder(buy);
+    });
 }

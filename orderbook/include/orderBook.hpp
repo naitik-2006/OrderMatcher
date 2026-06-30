@@ -2,12 +2,13 @@
 
 #include <cstdint>
 #include <optional>
-#include "order_map.hpp"
+#include "order_map.hpp"     // replace <unordered_map> // AI implemented 
 #include "order.hpp"
 #include "types.hpp"
 #include "priceLevel.hpp"
 #include "memory_pool.hpp"
 #include "flat_map.hpp"      // replaces <map>
+#include "trade.hpp"         // Trade struct + TradeListener interface
 
 class OrderBook {
 public:
@@ -20,10 +21,22 @@ private:
     MemoryPool<OrderNode, CAPACITY> m_orderPool;
     OrderMap                        m_orderMap;
 
+    // Registered listener — nullptr means no callbacks (tests / benchmarks).
+    // The engine is single-threaded, so this needs no synchronisation.
+    TradeListener* m_listener{nullptr};
+    uint64_t       m_next_trade_id{1};   // engine-assigned, monotonically increasing
+
     void _addBidOrder(Order& order);
     void _addAskOrder(Order& order);
 
+    // Returns and increments the trade counter.
+    FORCE_INLINE uint64_t _nextTradeId() noexcept { return m_next_trade_id++; }
+
 public:
+    // listener defaults to nullptr — safe for tests and benchmarks.
+    explicit OrderBook(TradeListener* listener = nullptr) noexcept
+        : m_listener(listener) {}
+
     #ifndef NDEBUG
     static uint64_t totalOrdersAdded;
     static uint64_t currentOrderCount;
@@ -33,6 +46,11 @@ public:
     FORCE_INLINE const AskMap& getAskBook() const { return m_asks; }
 
     FORCE_INLINE void addOrder(Order order) {
+        #ifndef NDEBUG
+        totalOrdersAdded++;
+        currentOrderCount++;
+        #endif
+
         if(order.side == OrderSide::BUY){
             _addBidOrder(order);
         }

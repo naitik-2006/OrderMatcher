@@ -1,0 +1,1 @@
+- In the future we can futher break the Order datastructure into hot and cold data datastructure

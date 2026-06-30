@@ -4,6 +4,7 @@
 #include <cstdint>
 #include <concepts>
 #include <memory>
+#include "priceLevel.hpp"
 
 // Concept: any T stored in FlatMap must support reset().
 template<typename T>
@@ -12,10 +13,14 @@ concept Resettable = requires(T t) { t.reset(); };
 #ifdef _MSC_VER
 #include <intrin.h>
 FORCE_INLINE static uint32_t _bsf64(uint64_t x) noexcept {
-    unsigned long idx; _BitScanForward64(&idx, x); return idx; // lowest  set bit
+    unsigned long index;
+    _BitScanForward64(&index, x);
+    return static_cast<uint32_t>(index);
 }
 FORCE_INLINE static uint32_t _bsr64(uint64_t x) noexcept {
-    unsigned long idx; _BitScanReverse64(&idx, x); return idx; // highest set bit
+    unsigned long index;
+    _BitScanReverse64(&index, x);
+    return static_cast<uint32_t>(index);
 }
 #else
 FORCE_INLINE static uint32_t _bsf64(uint64_t x) noexcept {
@@ -76,8 +81,17 @@ class FlatMap {
         else                  return _scan_up(p + 1u);
     }
 
-public:
+public :
+    FlatMap() : m_data(new T[MAX_PRICE]) {}
 
+    FlatMap(const FlatMap&) = delete;
+    FlatMap& operator=(const FlatMap&) = delete;
+
+    FlatMap(FlatMap&&) = default;
+    FlatMap& operator=(FlatMap&&) = default;
+
+// Iterator Stuff mainly to add the funcitonality of the map (most of this is not used)
+public :
     class Iterator {
         friend class FlatMap;
         friend class OrderBook;
@@ -139,33 +153,26 @@ public:
         FORCE_INLINE bool operator!=(const ConstIterator& o) const noexcept { return m_p != o.m_p; }
         FORCE_INLINE bool operator==(const ConstIterator& o) const noexcept { return m_p == o.m_p; }
     };
-
-    FlatMap() : m_data(new T[MAX_PRICE]) {}
-
-    FlatMap(const FlatMap&) = delete;
-    FlatMap& operator=(const FlatMap&) = delete;
     
-    FlatMap(FlatMap&&) = default;
-    FlatMap& operator=(FlatMap&&) = default;
-
     FORCE_INLINE Iterator begin() noexcept { return {this, m_best}; }
-    FORCE_INLINE Iterator end()   noexcept { return {this, -1};       }
+    FORCE_INLINE Iterator end()   noexcept { return {this, -1};     }
     
     FORCE_INLINE ConstIterator begin() const noexcept { return {this, m_best}; }
-    FORCE_INLINE ConstIterator end()   const noexcept { return {this, -1};       }
+    FORCE_INLINE ConstIterator end()   const noexcept { return {this, -1};     }
     
-    FORCE_INLINE bool empty() const noexcept { return m_best == -1;   }
+    FORCE_INLINE bool empty() const noexcept { return m_best == -1; }
 
-    FORCE_INLINE Iterator find(Price p) noexcept {
+    Iterator find(Price p) noexcept {
         if (p < MAX_PRICE && _test(p)) return {this, static_cast<int32_t>(p)};
         return end();
     }
 
-    FORCE_INLINE ConstIterator find(Price p) const noexcept {
+    ConstIterator find(Price p) const noexcept {
         if (p < MAX_PRICE && _test(p)) return {this, static_cast<int32_t>(p)};
         return end();
     }
 
+public :
     // Activate price slot, update m_best if this is a new top-of-book. O(1).
     FORCE_INLINE T& activate(Price p) noexcept {
         _set(p);
@@ -178,6 +185,11 @@ public:
             if (m_best < 0 || ip < m_best) m_best = ip;
         }
         return m_data[p];
+    }
+
+    // Unchecked raw access — used when the price level is known to exist
+    FORCE_INLINE T& get(Price p) noexcept { 
+        return m_data[p]; 
     }
 
     // Erase by iterator. m_best re-scans only when the best price is erased.
@@ -204,8 +216,8 @@ public:
     void clear() noexcept {
         for (int32_t p = m_best; p != -1; p = _next(static_cast<uint32_t>(p))) {
             m_data[p].reset();
-            _clear(static_cast<uint32_t>(p));
         }
+        std::memset(m_mask, 0, sizeof(m_mask));
         m_best = -1;
     }
 

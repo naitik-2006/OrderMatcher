@@ -14,7 +14,6 @@ private:
     OrderIdx m_head{INVALID_INDEX};
     OrderIdx m_tail{INVALID_INDEX};
     Volume   m_totalVolume{0};
-    uint32_t m_orderCount{0};
 
 public:
     // Default constructor — FlatMap pre-allocates all levels as empty.
@@ -27,10 +26,10 @@ public:
     // Move semantics — needed by FlatMap::erase to reset a level.
     PriceLevel(PriceLevel&& other) noexcept
         : m_head(other.m_head), m_tail(other.m_tail),
-          m_totalVolume(other.m_totalVolume), m_orderCount(other.m_orderCount)
+          m_totalVolume(other.m_totalVolume)
     {
         other.m_head = other.m_tail = INVALID_INDEX;
-        other.m_totalVolume = other.m_orderCount = 0;
+        other.m_totalVolume = 0;
     }
 
     PriceLevel& operator=(PriceLevel&& other) noexcept {
@@ -38,16 +37,15 @@ public:
             m_head  = other.m_head;
             m_tail  = other.m_tail;
             m_totalVolume = other.m_totalVolume;
-            m_orderCount  = other.m_orderCount;
             other.m_head = other.m_tail = INVALID_INDEX;
-            other.m_totalVolume = other.m_orderCount = 0;
+            other.m_totalVolume = 0;
         }
         return *this;
     }
 
     FORCE_INLINE void reset() noexcept {
         m_head = m_tail = INVALID_INDEX;
-        m_totalVolume = m_orderCount = 0;
+        m_totalVolume = 0;
     }
 
     FORCE_INLINE void addOrder(OrderIdx orderIdx, OrderPool& orderPool) noexcept{
@@ -65,7 +63,6 @@ public:
         
         m_tail = orderIdx;   
         m_totalVolume += new_node.quantity;
-        m_orderCount++;
     }
 
     FORCE_INLINE void deleteOrder(OrderIdx orderIdx, OrderPool& orderPool) noexcept{
@@ -84,7 +81,6 @@ public:
         } 
         
         m_totalVolume -= del_node.quantity;
-        m_orderCount--;
     }
 
     // Head-only deletion — used during order matching for O(1) front dequeue.
@@ -93,18 +89,15 @@ public:
         m_head = head_node.next;
 
         if (m_head == INVALID_INDEX) {
-            // List is now empty
             m_tail = INVALID_INDEX; 
         } else {
             orderPool[m_head].prev = INVALID_INDEX;
         }
-
         m_totalVolume -= head_node.quantity;
-        m_orderCount--;
     }
 
     FORCE_INLINE bool isEmpty() const noexcept { 
-        return m_orderCount == 0;  
+        return m_head == INVALID_INDEX;
     }
     
     FORCE_INLINE OrderIdx head() const noexcept { 
@@ -117,10 +110,6 @@ public:
     
     FORCE_INLINE Volume totalVolume() const noexcept { 
         return m_totalVolume;       
-    }
-
-    FORCE_INLINE uint32_t orderCount()  const noexcept { 
-        return m_orderCount;        
     }
 
     FORCE_INLINE void reduceVolume(Volume delta) noexcept {

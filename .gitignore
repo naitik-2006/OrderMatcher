@@ -42,3 +42,9 @@
 
 # Build directories
 build/
+
+# test files
+./try.cpp
+./godbolt.cpp
+./assembly_dump.txt
+./assembly_dump_release.txt'''

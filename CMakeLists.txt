@@ -23,8 +23,20 @@ FetchContent_MakeAvailable(googlebenchmark)
 add_subdirectory(orderbook)
 add_subdirectory(benchmarks)
 add_subdirectory(tests)
-# add_subdirectory(engine)
+add_subdirectory(gateway)
+add_subdirectory(engine)
 
-# 3. (Optional) Build main application
+
+# 3. (Optional) Build main application (interactive CLI demo)
 add_executable(order_matcher src/main.cpp)
 target_link_libraries(order_matcher PRIVATE orderbook)
+
+# 4. Full engine runner: gateway → SPSC queue → OrderBook
+#    Needs a dedicated main — engine_runner.cpp is a library, not an entry point.
+add_executable(engine_runner engine/src/engine_main.cpp)
+target_include_directories(engine_runner PRIVATE
+    engine/include
+    orderbook/include
+    gateway/include
+)
+target_link_libraries(engine_runner PRIVATE orderbook gateway engine)
